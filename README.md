@@ -5,7 +5,8 @@ A KiCad PCB Editor action plugin. Click one toolbar button, get:
 - **Gerbers** (RS-274X) + **Excellon drill files** — matches LionCircuits' fab-ready naming
   standard (`TOP.GTL`, `BOTTOM.GBL`, `TOPMASK.GTS`, `BOTTOMMASK.GBS`, `TOPSILK.GTO`,
   `BOTTOMSILK.GBO`, `TOPPASTE.GTP`, `OUTLINE.GKO`, `DRILL.DRL`/`NPTH.DRL`/`SLOT.DRL`,
-  `DRLMAP.GBR`/`DRLDRAW.GBR`)
+  `DRLMAP.GBR`/`DRLDRAW.GBR`/`NPTHMAP.GBR`; inner copper layers as `INNERn.G<n+1>`;
+  `BOTTOMPASTE.GBP` when bottom-side parts need solder paste)
 - **BOM for assembly** (CSV) — per-reference traceable, grouped by value/footprint/fields,
   with headers matching LionCircuits' assembly-BOM upload field names (Item Number,
   Designator, Unit Quantity, Description, Manufacturer Part Number, Footprint, Value)
@@ -73,7 +74,7 @@ plugins/lioncircuits/
 
 ## Requirements
 
-- KiCad 7, 8, or 9 (uses the `pcbnew` Python API and `wx` for the dialog, both bundled with KiCad)
+- KiCad 7, 8, 9 or 10 (uses the `pcbnew` Python API and `wx` for the dialog, both bundled with KiCad)
 - Optional: `openpyxl`, for the styled XLSX components BOM (falls back to CSV if not installed)
 - Optional: [InteractiveHtmlBom](https://github.com/openscopeproject/InteractiveHtmlBom) plugin, for
   the full interactive board-view BOM instead of the fallback table
