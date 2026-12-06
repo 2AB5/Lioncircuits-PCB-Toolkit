@@ -98,8 +98,12 @@ def run_export(board, board_path, options):
         try:
             bom_rows = _read_bom_rows(bom_path) if bom_path else []
             ibom_path, used_real = ibom.export_ibom(board, out_dir, bom_rows, board_path)
-            label = "Interactive BOM" if used_real else "Interactive BOM (fallback table)"
-            messages.append(f"{label} -> {ibom_path}")
+            if used_real:
+                messages.append(f"Interactive BOM -> {ibom_path}")
+            else:
+                messages.append(f"Interactive BOM (simple table) -> {ibom_path}")
+                warnings.append("InteractiveHtmlBom wasn't available or failed to run, "
+                                "so ibom.html is a simple table without the board view.")
             files.append(ibom_path)
         except Exception as exc:
             errors.append(f"Interactive BOM export failed: {exc}")

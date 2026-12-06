@@ -72,14 +72,52 @@ def _candidate_plugin_root_patterns():
     ]
 
 
+def _current_kicad_version():
+    try:
+        import pcbnew
+        return pcbnew.GetMajorMinorVersion()  # e.g. "10.0"
+    except Exception:
+        return ""
+
+
 def _find_generate_script():
     """Locate a manually-copied or PCM-installed generate_interactive_bom.py
-    under any of KiCad's known third-party plugin directories."""
+    under any of KiCad's known third-party plugin directories, preferring
+    the copy installed for the running KiCad version (an older copy left
+    in e.g. KiCad/8.0 is only used if there's none for this version)."""
+    matches = []
     for pattern in _candidate_plugin_root_patterns():
         for root in glob.glob(pattern):
-            for match in glob.glob(os.path.join(root, "**", "generate_interactive_bom.py"),
-                                    recursive=True):
-                return match
+            matches += glob.glob(os.path.join(root, "**", "generate_interactive_bom.py"),
+                                 recursive=True)
+    if not matches:
+        return None
+    version = _current_kicad_version()
+    tag = os.sep + version + os.sep if version else None
+    matches.sort(key=lambda m: 0 if tag and tag in m else 1)
+    return matches[0]
+
+
+def _python_executable():
+    """A real Python interpreter to run InteractiveHtmlBom with.
+
+    Inside KiCad, sys.executable is usually KiCad itself (kicad.exe /
+    pcbnew), not Python, so passing it a .py script just launches KiCad
+    with unknown arguments. Look for the Python that ships next to it.
+    Returns None if no interpreter is found (caller falls back).
+    """
+    exe = sys.executable or ""
+    if os.path.basename(exe).lower().startswith("python"):
+        return exe
+    ver = "{0}.{1}".format(*sys.version_info[:2])
+    dirs = [os.path.dirname(exe), sys.exec_prefix, os.path.join(sys.exec_prefix, "bin")]
+    names = (["python.exe", "pythonw.exe"] if os.name == "nt"
+             else ["python" + ver, "python3", "python"])
+    for d in dirs:
+        for name in names:
+            cand = os.path.join(d, name)
+            if d and os.path.isfile(cand):
+                return cand
     return None
 
 
@@ -89,8 +127,8 @@ def _try_real_ibom(board_path, out_dir):
     Preference order: a pip-installed `generate_interactive_bom` console
     script on PATH, then a `generate_interactive_bom.py` found under
     KiCad's plugin directories, run with the same Python that's running
-    this plugin (sys.executable — inside pcbnew's scripting environment
-    that's KiCad's own bundled Python, which is what the tool needs).
+    this plugin's interpreter (see _python_executable — KiCad's bundled
+    Python, which can import pcbnew as the tool needs).
 
     Returns the path to the generated HTML file, or None if the tool
     isn't available or the run failed for any reason — callers fall back
@@ -104,9 +142,10 @@ def _try_real_ibom(board_path, out_dir):
         cmd = [exe]
     else:
         script = _find_generate_script()
-        if not script:
+        python = _python_executable()
+        if not script or not python:
             return None
-        cmd = [sys.executable, script]
+        cmd = [python, script]
 
     os.makedirs(out_dir, exist_ok=True)
     before = set(os.listdir(out_dir))
