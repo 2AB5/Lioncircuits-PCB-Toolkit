@@ -59,7 +59,7 @@ class LionCircuitsPlugin(pcbnew.ActionPlugin):
             wx.MessageBox("Nothing was generated.", "LionCircuits", wx.OK | wx.ICON_INFORMATION)
             return
 
-        lines = []
+        lines = [f"Output folder: {os.path.normpath(out_dir)}"]
         for title, items in (("Generated:", messages), ("Warnings:", warnings), ("Errors:", errors)):
             if items:
                 if lines:
