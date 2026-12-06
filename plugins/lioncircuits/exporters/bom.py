@@ -26,23 +26,46 @@ def _natural_key(ref):
     return [int(p) if p.isdigit() else p for p in parts]
 
 
-def _get_field(fp, field_name):
-    """Best-effort read of a footprint field across KiCad 6/7/8 API variants."""
-    try:
-        if fp.HasFieldByName(field_name):
-            return fp.GetFieldByName(field_name).GetText()
-    except AttributeError:
-        pass
-    try:
-        props = fp.GetProperties()
-        if field_name in props:
-            return props[field_name]
-    except AttributeError:
-        pass
-    return ""
-
+# Field names people commonly use for the manufacturer part number,
+# matched case-insensitively. The first one present on a footprint wins.
+MPN_FIELD_ALIASES = [
+    "MPN", "Manufacturer Part Number", "Manufacturer_Part_Number",
+    "Mfr PN", "Mfr_PN", "MFR PN", "MfrPN", "Mfr. No.", "Mfr No", "Mfr Part #",
+    "MPN#", "Manufacturer PN", "Mfg Part Number", "Mfg PN",
+]
+# Deliberately not matched: generic "Part Number"/"PN", which often hold
+# an internal or supplier part number rather than the manufacturer's.
 
 _DNP_TRUE = {"1", "yes", "true", "dnp", "x", "y"}
+
+
+def _fields(fp):
+    """All footprint fields as {name: text}, across KiCad 7/8/9/10 APIs."""
+    out = {}
+    try:  # KiCad 8+: footprint fields are PCB_FIELD objects
+        for fld in fp.GetFields():
+            out[fld.GetName()] = fld.GetText()
+        return out
+    except AttributeError:
+        pass
+    try:  # KiCad 6/7: fields are a properties dict
+        for name, text in fp.GetProperties().items():
+            out[str(name)] = str(text)
+    except AttributeError:
+        pass
+    return out
+
+
+def _get_field(fp, field_name):
+    """Case-insensitive field lookup. "MPN" also matches the common
+    aliases in MPN_FIELD_ALIASES (Mfr PN, Manufacturer_Part_Number, ...)."""
+    fields = {k.strip().lower(): v for k, v in _fields(fp).items()}
+    names = MPN_FIELD_ALIASES if field_name == "MPN" else [field_name]
+    for name in names:
+        val = fields.get(name.lower(), "")
+        if val and val.strip() and val.strip() != "~":
+            return val.strip()
+    return ""
 
 
 def is_dnp(fp):
