@@ -42,6 +42,30 @@ def _get_field(fp, field_name):
     return ""
 
 
+_DNP_TRUE = {"1", "yes", "true", "dnp", "x", "y"}
+
+
+def is_dnp(fp):
+    """True if the footprint is marked Do Not Populate: KiCad 8+'s DNP
+    attribute, or (any version) a DNP field set to 1/yes/true/DNP/x."""
+    try:
+        if fp.IsDNP():
+            return True
+    except AttributeError:
+        pass
+    return _get_field(fp, "DNP").lower() in _DNP_TRUE
+
+
+def _excluded_from_bom(fp):
+    try:
+        import pcbnew
+        if fp.GetAttributes() & pcbnew.FP_EXCLUDE_FROM_BOM:
+            return True
+    except (ImportError, AttributeError):
+        pass
+    return is_dnp(fp)
+
+
 def export_bom(board, out_dir, filename="bom_for_assembly.csv"):
     """Group footprints by (Value, Footprint, extra fields) and write a CSV
     BOM with one row per unique group and a combined Qty + References.
@@ -61,13 +85,9 @@ def export_bom(board, out_dir, filename="bom_for_assembly.csv"):
 
     groups = {}
     for fp in board.GetFootprints():
-        # Skip footprints explicitly excluded from BOM (KiCad 7+).
-        try:
-            import pcbnew
-            if fp.GetAttributes() & pcbnew.FP_EXCLUDE_FROM_BOM:
-                continue
-        except AttributeError:
-            pass
+        # Skip footprints excluded from BOM or marked DNP.
+        if _excluded_from_bom(fp):
+            continue
 
         value = fp.GetValue()
         footprint_name = str(fp.GetFPID().GetLibItemName())
@@ -131,20 +151,11 @@ def _quote_groups(board, number_of_boards):
     """Group footprints by MPN (falling back to Value when no MPN field is
     set) and return quote rows: (mpn, description, required_qty, alternates).
     """
-    try:
-        import pcbnew
-    except ImportError:
-        pcbnew = None
-
     groups = {}
     order = []
     for fp in board.GetFootprints():
-        if pcbnew is not None:
-            try:
-                if fp.GetAttributes() & pcbnew.FP_EXCLUDE_FROM_BOM:
-                    continue
-            except AttributeError:
-                pass
+        if _excluded_from_bom(fp):
+            continue
 
         mpn = _get_field(fp, "MPN")
         value = fp.GetValue()

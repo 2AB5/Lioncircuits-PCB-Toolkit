@@ -4,6 +4,8 @@ import csv
 import os
 import pcbnew
 
+from .bom import is_dnp
+
 
 def export_position(board, out_dir, filename="positions.csv"):
     """Write a CSV placement file (Ref, Val, Package, PosX, PosY, Rot, Side)
@@ -23,8 +25,8 @@ def export_position(board, out_dir, filename="positions.csv"):
             excluded = bool(attrs & pcbnew.FP_EXCLUDE_FROM_POS_FILES)
         except AttributeError:
             excluded = False
-        if excluded:
-            continue
+        if excluded or is_dnp(fp):
+            continue  # DNP parts must not be placed by the assembler
 
         pos = fp.GetPosition()
         rows.append({
