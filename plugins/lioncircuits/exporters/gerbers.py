@@ -300,47 +300,53 @@ _SLOT_LINE_RE = re.compile(r"G85")
 
 
 def _split_slots(drill_path, out_dir):
-    """Heuristic split of canned-slot (G85) records out of an Excellon
-    file into their own SLOT.DRL, matching the sample's per-purpose
-    file layout. Leaves DRILL.DRL untouched if no slot records are found
-    (i.e. this is a no-op safety net, never a required step).
+    """Split canned-slot (G85) records out of an Excellon file into their
+    own SLOT.DRL, matching the sample's per-purpose file layout. Leaves
+    DRILL.DRL untouched if no slot records are found.
+
+    Each record stays under the tool select (T1, T2, ...) it appeared
+    under, so every hole keeps its own drill size in both files.
+    (KiCad 7-10 default to route-mode slots, which have no G85, so this
+    normally finds nothing and DRILL.DRL keeps the slots.)
     """
     with open(drill_path, "r", newline="") as f:
         lines = f.readlines()
+    if not any(_SLOT_LINE_RE.search(l) for l in lines):
+        return None  # nothing to split out — leave DRILL.DRL as-is
 
-    header_lines, tool_lines, body_lines = [], [], []
+    nl = "\r\n" if lines and lines[0].endswith("\r\n") else "\n"
+    header, preamble, drill, slot = [], [], [], []
     in_header = True
+    cur_tool = drill_tool = slot_tool = None
     for line in lines:
         stripped = line.strip()
         if in_header:
-            header_lines.append(line)
+            header.append(line)
             if stripped == "%":
                 in_header = False
             continue
-        if stripped.startswith("T") and stripped[1:2].isdigit() and "X" not in stripped and "Y" not in stripped:
-            tool_lines.append(line)
+        if re.match(r"^T\d+$", stripped):
+            cur_tool = line
+            continue
+        if stripped.startswith("M30"):
+            continue
+        if cur_tool is None:
+            preamble.append(line)  # G90 / G05 etc. before the first tool
+            continue
+        if _SLOT_LINE_RE.search(line):
+            if slot_tool is not cur_tool:
+                slot.append(cur_tool)
+                slot_tool = cur_tool
+            slot.append(line)
         else:
-            body_lines.append(line)
-
-    slot_lines = [l for l in body_lines if _SLOT_LINE_RE.search(l)]
-    if not slot_lines:
-        return None  # nothing to split out — leave DRILL.DRL as-is
-
-    round_lines = [l for l in body_lines if not _SLOT_LINE_RE.search(l)]
+            if drill_tool is not cur_tool:
+                drill.append(cur_tool)
+                drill_tool = cur_tool
+            drill.append(line)
 
     slot_path = os.path.join(out_dir, "SLOT.DRL")
-    with open(slot_path, "w", newline="") as f:
-        f.writelines(header_lines)
-        f.writelines(tool_lines)
-        f.writelines(slot_lines)
-        if not slot_lines[-1].strip().startswith("M30"):
-            f.write("M30\r\n")
-
-    with open(drill_path, "w", newline="") as f:
-        f.writelines(header_lines)
-        f.writelines(tool_lines)
-        f.writelines(round_lines)
-        if not round_lines or not round_lines[-1].strip().startswith("M30"):
-            f.write("M30\r\n")
-
+    for path, body in ((slot_path, slot), (drill_path, drill)):
+        with open(path, "w", newline="") as f:
+            f.writelines(header + preamble + body)
+            f.write("M30" + nl)
     return slot_path
