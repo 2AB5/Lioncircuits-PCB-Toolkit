@@ -9,8 +9,9 @@ the earlier "jini_2_double_sde" sample this exporter originally matched):
   DRILL.DRL (plated holes), NPTH.DRL (non-plated holes), SLOT.DRL
   (milled slots), DRLMAP.GBR + DRLDRAW.GBR (drill legend/map)
 
-No bottom paste, no Gerber_BoardOut.gbr duplicate this time (both of
-those were specific to the older sample).
+BOTTOMPASTE.GBP is added only when some pad opens the bottom paste layer
+(bottom-side SMD parts; the sample package was single-sided). No
+Gerber_BoardOut.gbr duplicate (specific to the older sample).
 
 Note: KiCad's PLOT_CONTROLLER always emits current-spec RS-274X (its own
 %FSLAX...% precision, modern D-code selection, G04 comment lines). The
@@ -62,9 +63,22 @@ def _layer_plan(board):
         (pcbnew.F_SilkS, "TOPSILK.GTO"),
         (pcbnew.B_SilkS, "BOTTOMSILK.GBO"),
         (pcbnew.F_Paste, "TOPPASTE.GTP"),
-        (pcbnew.Edge_Cuts, "OUTLINE.GKO"),
     ]
+    if _needs_bottom_paste(board):
+        plan.append((pcbnew.B_Paste, "BOTTOMPASTE.GBP"))
+    plan.append((pcbnew.Edge_Cuts, "OUTLINE.GKO"))
     return plan
+
+
+def _needs_bottom_paste(board):
+    """True if any pad opens the bottom paste layer (bottom-side SMD
+    parts), i.e. the board needs a bottom stencil. Bottom pads without a
+    paste opening (e.g. solder jumpers) don't count."""
+    for fp in board.GetFootprints():
+        for pad in fp.Pads():
+            if pad.IsOnLayer(pcbnew.B_Paste):
+                return True
+    return False
 
 
 def clean_output_dir(out_dir):
