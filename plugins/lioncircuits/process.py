@@ -9,12 +9,14 @@ from .exporters import archive, bom, gerbers, ibom, netlist, position
 def run_export(board, board_path, options):
     """Run the selected exports. `options` is the dict from LionCircuitsDialog.
 
-    Returns a dict summary: {"messages": [...], "errors": [...], "files": [...]}.
+    Returns a dict summary:
+    {"messages": [...], "warnings": [...], "errors": [...], "files": [...]}.
     """
     out_dir = options["out_dir"]
     os.makedirs(out_dir, exist_ok=True)
 
     messages = []
+    warnings = []
     errors = []
     files = []
 
@@ -47,6 +49,15 @@ def run_export(board, board_path, options):
                 files.append(zip_path)
         except Exception as exc:  # noqa: BLE001 - surface any failure to the dialog
             errors.append(f"Gerbers/drill export failed: {exc}")
+
+    if options.get("bom") or options.get("bom_quote"):
+        try:
+            missing = bom.missing_mpn_refs(board)
+            if missing:
+                shown = ", ".join(missing[:15]) + (f" (+{len(missing) - 15} more)" if len(missing) > 15 else "")
+                warnings.append(f"{len(missing)} part(s) have no MPN, so they can't be sourced or quoted: {shown}")
+        except Exception:
+            pass
 
     if options.get("bom"):
         try:
@@ -96,7 +107,7 @@ def run_export(board, board_path, options):
         except Exception as exc:
             errors.append(f"IPC-D-356 netlist export failed: {exc}")
 
-    return {"messages": messages, "errors": errors, "files": files}
+    return {"messages": messages, "warnings": warnings, "errors": errors, "files": files}
 
 
 def _read_bom_rows(bom_path):

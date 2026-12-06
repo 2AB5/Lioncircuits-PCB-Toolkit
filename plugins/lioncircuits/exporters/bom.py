@@ -89,6 +89,13 @@ def _excluded_from_bom(fp):
     return is_dnp(fp)
 
 
+def missing_mpn_refs(board):
+    """References of BOM parts that have no MPN in any recognised field."""
+    refs = [fp.GetReference() for fp in board.GetFootprints()
+            if not _excluded_from_bom(fp) and not _get_field(fp, "MPN")]
+    return sorted(refs, key=_natural_key)
+
+
 def export_bom(board, out_dir, filename="bom_for_assembly.csv"):
     """Group footprints by (Value, Footprint, extra fields) and write a CSV
     BOM with one row per unique group and a combined Qty + References.

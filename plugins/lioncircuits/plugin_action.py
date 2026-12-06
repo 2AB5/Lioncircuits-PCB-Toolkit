@@ -50,21 +50,33 @@ class LionCircuitsPlugin(pcbnew.ActionPlugin):
         self._show_summary(summary, options["out_dir"])
 
     def _show_summary(self, summary, out_dir):
-        if summary["errors"]:
-            lines = []
-            if summary["messages"]:
-                lines.append("Done:")
-                lines.extend(f"  \u2022 {m}" for m in summary["messages"])
-            lines.append("")
-            lines.append("Errors:")
-            lines.extend(f"  \u2022 {e}" for e in summary["errors"])
-            text = "\n".join(lines)
-            wx.MessageBox(text, "LionCircuits — Export complete", wx.OK | wx.ICON_WARNING)
+        """Always show what was generated, plus any warnings/errors, so a
+        partial or degraded export never hides behind a bare "Done"."""
+        messages = summary.get("messages", [])
+        warnings = summary.get("warnings", [])
+        errors = summary.get("errors", [])
+        if not (messages or warnings or errors):
+            wx.MessageBox("Nothing was generated.", "LionCircuits", wx.OK | wx.ICON_INFORMATION)
             return
 
-        text = "Done" if summary["messages"] else "Nothing was generated."
-        wx.MessageBox(text, "LionCircuits — Export complete", wx.OK | wx.ICON_INFORMATION)
-        self._open_folder(out_dir)
+        lines = []
+        for title, items in (("Generated:", messages), ("Warnings:", warnings), ("Errors:", errors)):
+            if items:
+                if lines:
+                    lines.append("")
+                lines.append(title)
+                lines.extend(f"  \u2022 {m}" for m in items)
+        text = "\n".join(lines)
+
+        if errors:
+            icon, title = wx.ICON_ERROR, "LionCircuits — Export finished with errors"
+        elif warnings:
+            icon, title = wx.ICON_WARNING, "LionCircuits — Export complete (with warnings)"
+        else:
+            icon, title = wx.ICON_INFORMATION, "LionCircuits — Export complete"
+        wx.MessageBox(text, title, wx.OK | icon)
+        if not errors:
+            self._open_folder(out_dir)
 
     @staticmethod
     def _open_folder(path):
