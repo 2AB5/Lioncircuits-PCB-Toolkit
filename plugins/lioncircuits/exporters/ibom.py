@@ -157,9 +157,13 @@ def _try_real_ibom(board_path, out_dir):
     os.makedirs(out_dir, exist_ok=True)
     before = set(os.listdir(out_dir))
     try:
+        # INTERACTIVE_HTML_BOM_NO_DISPLAY is InteractiveHtmlBom's switch for
+        # running without a GUI; we never show its window, and without it
+        # the tool insists on wxPython and a display.
+        env = dict(os.environ, INTERACTIVE_HTML_BOM_NO_DISPLAY="1")
         subprocess.run(
             cmd + ["--no-browser", "--dest-dir", out_dir, board_path],
-            check=True, capture_output=True, timeout=IBOM_TIMEOUT_S,
+            check=True, capture_output=True, timeout=IBOM_TIMEOUT_S, env=env,
         )
     except subprocess.TimeoutExpired:
         return None, f"it timed out after {IBOM_TIMEOUT_S} s"
