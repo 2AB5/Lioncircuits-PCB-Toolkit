@@ -22,6 +22,8 @@ def run_export(board, board_path, options):
     if options.get("gerbers"):
         try:
             gerber_dir = os.path.join(out_dir, "gerbers")
+            # Remove the previous run's files so nothing stale gets zipped.
+            gerbers.clean_output_dir(gerber_dir)
             written = gerbers.export_gerbers(board, gerber_dir)
             gerbers.export_drill(board, gerber_dir)
             messages.append(f"Gerbers + drill files: {len(written)} layer(s) -> {gerber_dir}")

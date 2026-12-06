@@ -67,6 +67,18 @@ def _layer_plan(board):
     return plan
 
 
+def clean_output_dir(out_dir):
+    """Delete files left in the plugin's gerbers folder by a previous run,
+    so stale layers/drill files can never end up in this run's zip. Only
+    plain files directly inside out_dir are removed (not subfolders)."""
+    if not os.path.isdir(out_dir):
+        return
+    for fname in os.listdir(out_dir):
+        path = os.path.join(out_dir, fname)
+        if os.path.isfile(path):
+            os.remove(path)
+
+
 def _rename_to(src_path, out_dir, target_name):
     dst = os.path.join(out_dir, target_name)
     if os.path.abspath(src_path) == os.path.abspath(dst):
@@ -209,11 +221,15 @@ def export_drill(board, out_dir):
     if gerber_fmt is not None:
         _try_set(writer, "SetMapFileFormat", gerber_fmt)
 
+    before = set(os.listdir(out_dir))
     writer.CreateDrillandMapFilesSet(out_dir, True, True)
+    created = sorted(set(os.listdir(out_dir)) - before)
 
-    # --- Sort generated files: PTH vs NPTH, and pick up the map file ---
+    # --- Sort the files this run created: PTH vs NPTH ---
+    # Only look at new files, so leftovers from an earlier export (e.g. an
+    # old NPTH.DRL) can never be picked instead of the fresh output.
     pth_path, npth_path = None, None
-    for fname in os.listdir(out_dir):
+    for fname in created:
         lower = fname.lower()
         if not lower.endswith(".drl"):
             continue
@@ -234,7 +250,7 @@ def export_drill(board, out_dir):
     # find whatever Gerber-looking map file appeared that isn't one of
     # the layer Gerbers we already named, duplicate it under both
     # DRLMAP.GBR and DRLDRAW.GBR.
-    _safe_step(_collect_drill_map, out_dir)
+    _safe_step(_collect_drill_map, out_dir, created)
 
     # Best-effort slot split: pull any canned-slot (G85) records out of
     # DRILL.DRL into their own SLOT.DRL. If the pattern doesn't match
@@ -247,20 +263,23 @@ def export_drill(board, out_dir):
     return drill_target if pth_path else out_dir
 
 
-def _collect_drill_map(out_dir):
-    known_names = {"top.gtl", "bottom.gbl", "topmask.gts", "bottommask.gbs",
-                    "topsilk.gto", "bottomsilk.gbo", "toppaste.gtp",
-                    "outline.gko", "drlmap.gbr", "drldraw.gbr"}
-    for fname in os.listdir(out_dir):
-        lower = fname.lower()
-        if lower in known_names or not lower.endswith((".gbr", ".ger", ".gb1")):
-            continue
-        if "drl" in lower or "map" in lower or "drill" in lower:
-            src = os.path.join(out_dir, fname)
-            map_path = _rename_to(src, out_dir, "DRLMAP.GBR")
-            shutil.copyfile(map_path, os.path.join(out_dir, "DRLDRAW.GBR"))
-            return map_path
-    return None
+def _collect_drill_map(out_dir, created):
+    """KiCad writes one drill map per drill file (<board>-PTH-drl_map.gbr /
+    <board>-drl_map.gbr and <board>-NPTH-drl_map.gbr). The plated-hole map
+    becomes DRLMAP.GBR (duplicated as DRLDRAW.GBR, as in the sample);
+    the non-plated map is kept as NPTHMAP.GBR instead of leaving it under
+    KiCad's own name."""
+    maps = [f for f in created
+            if f.lower().endswith(".gbr") and "drl_map" in f.lower()]
+    pth_maps = [f for f in maps if "npth" not in f.lower()]
+    npth_maps = [f for f in maps if "npth" in f.lower()]
+    map_path = None
+    if pth_maps:
+        map_path = _rename_to(os.path.join(out_dir, pth_maps[0]), out_dir, "DRLMAP.GBR")
+        shutil.copyfile(map_path, os.path.join(out_dir, "DRLDRAW.GBR"))
+    if npth_maps:
+        _rename_to(os.path.join(out_dir, npth_maps[0]), out_dir, "NPTHMAP.GBR")
+    return map_path
 
 
 _SLOT_LINE_RE = re.compile(r"G85")
