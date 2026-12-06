@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Plugin output when testing inside the repo
+lioncircuits_output/
+
+# Editor / OS
+.vscode/
+.DS_Store
+Thumbs.db
