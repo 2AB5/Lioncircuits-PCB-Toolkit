@@ -29,12 +29,19 @@ def run_export(board, board_path, options):
 
             if options.get("zip"):
                 zip_path = os.path.join(out_dir, "gerbers.zip")
-                archive.zip_directory(
-                    gerber_dir, zip_path,
-                    extensions={".gbr", ".gbrjob", ".drl", ".gbl", ".gtl", ".gto",
-                                ".gbo", ".gts", ".gbs", ".gko", ".gtp", ".gbp", ".txt"},
-                )
-                messages.append(f"Zipped fab package -> {zip_path}")
+                # Inner Cu layers are named INNERn.G<n+1> (.g2, .g3, ...),
+                # so a fixed extension list drops them on 4+ layer boards.
+                # Include the extension of every layer file we jst wrote.
+                extensions = {".gbr", ".gbrjob", ".drl", ".gbl", ".gtl", ".gto",
+                              ".gbo", ".gts", ".gbs", ".gko", ".gtp", ".gbp", ".txt"}
+                extensions |= {os.path.splitext(p)[1].lower() for p in written}
+                archive.zip_directory(gerber_dir, zip_path, extensions=extensions)
+
+                missing = archive.missing_from_zip(zip_path, written)
+                if missing:
+                    errors.append("Zip is missing layer file(s): " + ", ".join(missing))
+                else:
+                    messages.append(f"Zipped fab package -> {zip_path}")
                 files.append(zip_path)
         except Exception as exc:  # noqa: BLE001 - surface any failure to the dialog
             errors.append(f"Gerbers/drill export failed: {exc}")

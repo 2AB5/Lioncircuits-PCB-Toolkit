@@ -19,3 +19,11 @@ def zip_directory(src_dir, zip_path, extensions=None):
                 continue
             zf.write(fpath, arcname=fname)
     return zip_path
+
+
+def missing_from_zip(zip_path, file_paths):
+    """Return the basenames from file_paths that are not in the zip."""
+    with zipfile.ZipFile(zip_path) as zf:
+        names = set(zf.namelist())
+    return sorted(os.path.basename(p) for p in file_paths
+                  if os.path.basename(p) not in names)
