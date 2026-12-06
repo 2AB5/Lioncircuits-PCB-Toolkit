@@ -13,12 +13,17 @@ def run_export(board, board_path, options):
     {"messages": [...], "warnings": [...], "errors": [...], "files": [...]}.
     """
     out_dir = options["out_dir"]
-    os.makedirs(out_dir, exist_ok=True)
-
     messages = []
     warnings = []
     errors = []
     files = []
+
+    try:
+        os.makedirs(out_dir, exist_ok=True)
+    except OSError as exc:
+        errors.append(f"Can't write to the output folder {out_dir}: {exc.strerror or exc}. "
+                      "Pick a different output folder (e.g. one in Documents).")
+        return {"messages": messages, "warnings": warnings, "errors": errors, "files": files}
 
     bom_path = None
     if options.get("gerbers"):
