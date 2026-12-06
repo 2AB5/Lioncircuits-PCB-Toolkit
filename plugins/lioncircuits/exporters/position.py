@@ -12,6 +12,10 @@ def export_position(board, out_dir, filename="positions.csv"):
     os.makedirs(out_dir, exist_ok=True)
     path = os.path.join(out_dir, filename)
 
+    # Same origin as the Gerbers and drill files (they're plotted with
+    # SetUseAuxOrigin(True)), so placements line up with the copper.
+    origin = board.GetDesignSettings().GetAuxOrigin()
+
     rows = []
     for fp in board.GetFootprints():
         attrs = fp.GetAttributes()
@@ -27,8 +31,8 @@ def export_position(board, out_dir, filename="positions.csv"):
             "Ref": fp.GetReference(),
             "Val": fp.GetValue(),
             "Package": str(fp.GetFPID().GetLibItemName()),
-            "PosX(mm)": round(pcbnew.ToMM(pos.x), 4),
-            "PosY(mm)": round(-pcbnew.ToMM(pos.y), 4),  # KiCad Y is flipped vs. most CAM tools
+            "PosX(mm)": round(pcbnew.ToMM(pos.x - origin.x), 4),
+            "PosY(mm)": round(-pcbnew.ToMM(pos.y - origin.y), 4),  # KiCad Y is flipped vs. most CAM tools
             "Rotation": round(fp.GetOrientationDegrees(), 2),
             "Side": "bottom" if fp.IsFlipped() else "top",
         })
