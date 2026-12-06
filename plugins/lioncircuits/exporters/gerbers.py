@@ -47,7 +47,10 @@ def _layer_plan(board):
 
     n = board.GetCopperLayerCount()
     for i in range(1, n - 1):
-        layer_id = pcbnew.In1_Cu + (i - 1)
+        # Look up In1_Cu, In2_Cu, ... by name. Don't compute In1_Cu + k:
+        # KiCad 9 renumbered layers so copper IDs are no longer
+        # consecutive, and In1_Cu + 1 lands on F_SilkS, + 3 on B_SilkS, etc.
+        layer_id = getattr(pcbnew, "In{0}_Cu".format(i))
         plan.append((layer_id, "INNER{0}.G{1}".format(i, i + 1)))
 
     if n > 1:
